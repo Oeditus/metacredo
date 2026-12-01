@@ -299,10 +299,6 @@ defmodule MetaCredo.Analysis.Duplication.Fingerprint do
     {:async_operation, clean_meta(meta), Enum.map(body, &normalize_ast/1)}
   end
 
-  defp normalize_ast({:async_operation, meta, [operation]}) do
-    {:async_operation, clean_meta(meta), [normalize_ast(operation)]}
-  end
-
   # M2.2s Structural/Organizational layer (3-tuple format)
   defp normalize_ast({:container, meta, body}) when is_list(body) do
     container_type = Keyword.get(meta, :container_type)
