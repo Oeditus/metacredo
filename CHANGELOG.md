@@ -1,6 +1,25 @@
 # Changelog
 
-## Unreleased
+## v0.10.0
+
+### Changed — alignment with Metastatic 0.49.0 & Ragex 0.52.0
+
+- **Bumped `:metastatic` floor to `~> 0.49.0`** (from `~> 0.30` / locked `0.43.1`).
+- **Aligned with Metastatic 0.45+ JS/TS call & position shapes**:
+  - `CheckUtils.call_arguments/2` preserves all children when `:callee` is present in metadata, fixing `Security.SensitiveDataExposure` on `console.log(profile.password)` and similar calls.
+  - Added `CheckUtils.strip_position/1` dropping full span/position keys (`:line`, `:col`, `:column`, `:file`, `:end_line`, `:end_col`, `:end_column`, `:start_line`, `:start_col`, `:start_column`) and updated `Warning.BoolOperationOnSameValues`, `Warning.OperationOnSameValues`, `Analysis.Duplication.Fingerprint`, and `Refactor.CodeDuplication`.
+- **Aligned analyzers with Metastatic 0.49.0's 52-type MetaAST consolidation**:
+  - Updated complexity (`Complexity`, `Cyclomatic`, `Nesting`, `Cognitive`, `Halstead`, `LoC`, `FunctionMetrics`) and `Purity` analyzers to handle `:match_arm` catch clauses inside `:exception_handling`, 2-child `:conditional` nodes, multi-child `:container` nodes (including `:impl` and `:union`), `:export`, `:labeled`, `:spread`, `:string_interpolation`, multi-argument `:yield`, 0-argument `:early_return`, and `:async_operation` with `:op_type`.
+- **Expanded multi-language support for new Metastatic adapters**:
+  - Added `CheckUtils.dart_compilation_unit?/1` to `nameless_container?/1` so `Readability.ModuleDoc` and `Readability.ModuleNames` skip Dart file-level `CompilationUnit` wrappers while still checking Dart classes.
+  - Classified `:dart` and `:java` as `:camel_case` in `CheckUtils.naming_convention/1`.
+  - Added comment markers for `:cpp`, `:java`, `:dart` (`//`), `:agda` (`--`), and `:sql` (`--`) in `Design.TagScan`.
+  - Added project language markers for `:rust` (`Cargo.toml`), `:dart` (`pubspec.yaml`), `:java` (`pom.xml`, `build.gradle`, `build.gradle.kts`), and `:cpp` (`CMakeLists.txt`) in `CLI.Explain`.
+
+### Fixed
+
+- **`Observability.MissingTelemetryForExternalHttp`** — fixed tree-walk issue accumulation so findings inside nested arguments and blocks are properly collected in order.
+- **`Warning.MissingThrottle`** — guarded `scan/4`, `response_body?/1`, and `limiter_declaration?/1` against `nil` children on `:block` and `:container` nodes.
 
 ## Unreleased
 
