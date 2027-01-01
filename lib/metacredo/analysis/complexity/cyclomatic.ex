@@ -86,6 +86,12 @@ defmodule MetaCredo.Analysis.Complexity.Cyclomatic do
     walk(else_br, count)
   end
 
+  defp walk({:conditional, _meta, [cond_expr, then_br]}, count) do
+    count = count + 1
+    count = walk(cond_expr, count)
+    walk(then_br, count)
+  end
+
   # Loop (3-tuple): +1 decision point
   defp walk({:loop, meta, children}, count) when is_list(meta) do
     loop_type = Keyword.get(meta, :loop_type)
@@ -188,8 +194,8 @@ defmodule MetaCredo.Analysis.Complexity.Cyclomatic do
   end
 
   # Early return (3-tuple)
-  defp walk({:early_return, _meta, [value]}, count) do
-    walk(value, count)
+  defp walk({:early_return, _meta, children}, count) when is_list(children) do
+    Enum.reduce(children, count, fn child, c -> walk(child, c) end)
   end
 
   # List (3-tuple)
@@ -214,18 +220,25 @@ defmodule MetaCredo.Analysis.Complexity.Cyclomatic do
   end
 
   # Async operation (3-tuple)
-  defp walk({:async_operation, _meta, [body]}, count) do
-    walk(body, count)
+  defp walk({:async_operation, _meta, children}, count) when is_list(children) do
+    Enum.reduce(children, count, fn child, c -> walk(child, c) end)
+  end
+
+  # Consolidated MetaAST wrappers (0.49+): export, labeled, spread, yield, string_interpolation
+  defp walk({type, _meta, children}, count)
+       when type in [:export, :labeled, :spread, :yield, :string_interpolation] and
+              is_list(children) do
+    Enum.reduce(children, count, fn child, c -> walk(child, c) end)
   end
 
   # M2.2s: Structural/Organizational types (3-tuple format)
-  # Container: walk body
-  defp walk({:container, _meta, [body]}, count) do
-    if is_list(body) do
-      Enum.reduce(body, count, fn member, c -> walk(member, c) end)
-    else
-      walk(body, count)
-    end
+  # Container: walk body/members
+  defp walk({:container, _meta, [body]}, count) when is_list(body) do
+    Enum.reduce(body, count, fn member, c -> walk(member, c) end)
+  end
+
+  defp walk({:container, _meta, children}, count) when is_list(children) do
+    Enum.reduce(children, count, fn member, c -> walk(member, c) end)
   end
 
   # Function definition (3-tuple): walk body

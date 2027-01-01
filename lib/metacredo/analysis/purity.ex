@@ -123,7 +123,19 @@ defmodule MetaCredo.Analysis.Purity do
     walk(else_b, ctx)
   end
 
-  defp walk_node({:early_return, _meta, [value]}, ctx), do: walk(value, ctx)
+  defp walk_node({:match_arm, _meta, body_list}, ctx) when is_list(body_list) do
+    Enum.reduce(body_list, ctx, fn child, c -> walk(child, c) end)
+  end
+
+  defp walk_node({:early_return, _meta, children}, ctx) when is_list(children) do
+    Enum.reduce(children, ctx, fn child, c -> walk(child, c) end)
+  end
+
+  defp walk_node({type, _meta, children}, ctx)
+       when type in [:async_operation, :export, :labeled, :spread, :yield, :string_interpolation] and
+              is_list(children) do
+    Enum.reduce(children, ctx, fn child, c -> walk(child, c) end)
+  end
 
   defp walk_node({:list, _meta, elems}, ctx) when is_list(elems) do
     Enum.reduce(elems, ctx, fn elem, c -> walk(elem, c) end)

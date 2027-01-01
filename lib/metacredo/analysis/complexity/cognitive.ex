@@ -87,6 +87,12 @@ defmodule MetaCredo.Analysis.Complexity.Cognitive do
     walk(else_br, nesting + 1, acc)
   end
 
+  defp walk({:conditional, _meta, [cond_expr, then_br]}, nesting, acc) do
+    acc = acc + 1 + nesting
+    acc = walk(cond_expr, nesting, acc)
+    walk(then_br, nesting + 1, acc)
+  end
+
   # Loop (3-tuple): +1 +nesting_level
   defp walk({:loop, meta, children}, nesting, acc) when is_list(meta) do
     loop_type = Keyword.get(meta, :loop_type)
@@ -137,6 +143,9 @@ defmodule MetaCredo.Analysis.Complexity.Cognitive do
 
     acc =
       Enum.reduce(catches_list, acc, fn
+        {:match_arm, _meta, body_list}, a when is_list(body_list) ->
+          Enum.reduce(body_list, a, fn child, inner -> walk(child, nesting + 1, inner) end)
+
         {:catch_clause, _, [_type, _var, catch_body]}, a ->
           walk(catch_body, nesting + 1, a)
 
@@ -202,8 +211,8 @@ defmodule MetaCredo.Analysis.Complexity.Cognitive do
   end
 
   # Early return (3-tuple)
-  defp walk({:early_return, _meta, [value]}, nesting, acc) do
-    walk(value, nesting, acc)
+  defp walk({:early_return, _meta, children}, nesting, acc) when is_list(children) do
+    Enum.reduce(children, acc, fn child, a -> walk(child, nesting, a) end)
   end
 
   # List (3-tuple)
@@ -228,18 +237,25 @@ defmodule MetaCredo.Analysis.Complexity.Cognitive do
   end
 
   # Async operation (3-tuple)
-  defp walk({:async_operation, _meta, [body]}, nesting, acc) do
-    walk(body, nesting, acc)
+  defp walk({:async_operation, _meta, children}, nesting, acc) when is_list(children) do
+    Enum.reduce(children, acc, fn child, a -> walk(child, nesting, a) end)
+  end
+
+  # Consolidated MetaAST wrappers (0.49+): export, labeled, spread, yield, string_interpolation
+  defp walk({type, _meta, children}, nesting, acc)
+       when type in [:export, :labeled, :spread, :yield, :string_interpolation] and
+              is_list(children) do
+    Enum.reduce(children, acc, fn child, a -> walk(child, nesting, a) end)
   end
 
   # M2.2s: Structural/Organizational types (3-tuple format)
-  # Container: walk body
-  defp walk({:container, _meta, [body]}, nesting, acc) do
-    if is_list(body) do
-      Enum.reduce(body, acc, fn member, a -> walk(member, nesting, a) end)
-    else
-      walk(body, nesting, acc)
-    end
+  # Container: walk body/members
+  defp walk({:container, _meta, [body]}, nesting, acc) when is_list(body) do
+    Enum.reduce(body, acc, fn member, a -> walk(member, nesting, a) end)
+  end
+
+  defp walk({:container, _meta, children}, nesting, acc) when is_list(children) do
+    Enum.reduce(children, acc, fn member, a -> walk(member, nesting, a) end)
   end
 
   # Function definition (3-tuple): walk body

@@ -91,6 +91,10 @@ defmodule MetaCredo.Analysis.Complexity.FunctionMetrics do
     walk_statements(else_br, count)
   end
 
+  defp walk_statements({:conditional, _meta, [_cond, then_br]}, count) do
+    walk_statements(then_br, count + 1)
+  end
+
   defp walk_statements({:loop, meta, children}, count) when is_list(meta) and is_list(children) do
     count = count + 1
     Enum.reduce(children, count, fn child, c -> walk_statements(child, c) end)
@@ -138,9 +142,14 @@ defmodule MetaCredo.Analysis.Complexity.FunctionMetrics do
   # M2.2s: Structural/Organizational Types (3-tuple format)
 
   # Container (3-tuple)
-  defp walk_statements({:container, meta, [body]}, count) when is_list(meta) do
-    count = count + 1
-    walk_statements(body, count)
+  defp walk_statements({:container, meta, children}, count)
+       when is_list(meta) and is_list(children) do
+    Enum.reduce(children, count + 1, fn member, c -> walk_statements(member, c) end)
+  end
+
+  defp walk_statements({type, _meta, children}, count)
+       when type in [:export, :labeled] and is_list(children) do
+    Enum.reduce(children, count, fn child, c -> walk_statements(child, c) end)
   end
 
   # Function definition (3-tuple)
@@ -216,6 +225,10 @@ defmodule MetaCredo.Analysis.Complexity.FunctionMetrics do
     walk_returns(else_br, count)
   end
 
+  defp walk_returns({:conditional, _meta, [_cond, then_br]}, count) do
+    walk_returns(then_br, count)
+  end
+
   defp walk_returns({:loop, meta, children}, count) when is_list(meta) and is_list(children) do
     Enum.reduce(children, count, fn child, c -> walk_returns(child, c) end)
   end
@@ -256,8 +269,14 @@ defmodule MetaCredo.Analysis.Complexity.FunctionMetrics do
   # M2.2s: Structural/Organizational Types (3-tuple format)
 
   # Container (3-tuple)
-  defp walk_returns({:container, meta, [body]}, count) when is_list(meta) do
-    walk_returns(body, count)
+  defp walk_returns({:container, meta, children}, count)
+       when is_list(meta) and is_list(children) do
+    Enum.reduce(children, count, fn member, c -> walk_returns(member, c) end)
+  end
+
+  defp walk_returns({type, _meta, children}, count)
+       when type in [:export, :labeled] and is_list(children) do
+    Enum.reduce(children, count, fn child, c -> walk_returns(child, c) end)
   end
 
   # Function definition (3-tuple)

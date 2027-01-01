@@ -120,13 +120,17 @@ defmodule MetaCredo.Check.Design.TagScan do
   defp comment_marker(:python), do: {:line, ["#"]}
   defp comment_marker(:cure), do: {:line, ["#"]}
   defp comment_marker(:haskell), do: {:line, ["--"]}
+  defp comment_marker(:agda), do: {:line, ["--"]}
+  defp comment_marker(:sql), do: {:line, ["--"]}
   defp comment_marker(:javascript), do: {:line, ["//"]}
   defp comment_marker(:typescript), do: {:line, ["//"]}
   defp comment_marker(:rust), do: {:line, ["//"]}
-  # Go uses `//` for line comments (and `/* */` for block comments, which a
-  # single-line scan cannot span). Without this entry `// TODO:` in a `.go`
-  # file matched nothing, so `TagTodo`/`TagFixme` were silently dead on Go.
+  # Go, C++, Java, and Dart all use `//` for line comments (and `/* */` for
+  # block comments, which a single-line scan cannot span).
   defp comment_marker(:go), do: {:line, ["//"]}
+  defp comment_marker(:cpp), do: {:line, ["//"]}
+  defp comment_marker(:java), do: {:line, ["//"]}
+  defp comment_marker(:dart), do: {:line, ["//"]}
   defp comment_marker(:erlang), do: {:line, ["%"]}
   defp comment_marker(_), do: :none
 

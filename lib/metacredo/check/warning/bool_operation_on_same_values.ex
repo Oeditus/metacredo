@@ -135,12 +135,6 @@ defmodule MetaCredo.Check.Warning.BoolOperationOnSameValues do
   # check never fired on Rust source. Elixir nodes carry no position metadata,
   # which is why the defect stayed hidden. Position is presentation, not
   # structure, so it is dropped before comparing.
-  defp structurally_equal?(a, b), do: strip_position(a) == strip_position(b)
-
-  defp strip_position({type, meta, children}) when is_list(meta),
-    do: {type, Keyword.drop(meta, [:line, :col]), strip_position(children)}
-
-  defp strip_position(list) when is_list(list), do: Enum.map(list, &strip_position/1)
-
-  defp strip_position(other), do: other
+  defp structurally_equal?(a, b),
+    do: CheckUtils.strip_position(a) == CheckUtils.strip_position(b)
 end

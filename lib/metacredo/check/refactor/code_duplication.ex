@@ -120,7 +120,18 @@ defmodule MetaCredo.Check.Refactor.CodeDuplication do
     |> :erlang.phash2()
   end
 
-  @location_keys [:line, :column, :file, :end_line, :end_column, :start_line, :start_column]
+  @location_keys [
+    :line,
+    :col,
+    :column,
+    :file,
+    :end_line,
+    :end_col,
+    :end_column,
+    :start_line,
+    :start_col,
+    :start_column
+  ]
 
   defp clean_meta(meta) when is_list(meta), do: Keyword.drop(meta, @location_keys)
   defp clean_meta(meta), do: meta

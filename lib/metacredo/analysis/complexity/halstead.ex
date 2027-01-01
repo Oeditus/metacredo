@@ -105,7 +105,7 @@ defmodule MetaCredo.Analysis.Complexity.Halstead do
   # A single `case` over every MetaAST node type: the branching is a lookup
   # table over the language grammar, not tangled control flow, so splitting it
   # would only scatter the metric's definition. Suppressed deliberately.
-  # credo:disable-for-lines:236
+  # credo:disable-for-lines:260
   # metacredo:disable-for-next-line MetaCredo.Check.Design.HighComplexity
   defp walk(ast, acc) do
     case ast do
@@ -132,6 +132,11 @@ defmodule MetaCredo.Analysis.Complexity.Halstead do
         acc = walk(cond_expr, acc)
         acc = walk(then_br, acc)
         walk(else_br, acc)
+
+      {:conditional, _meta, [cond_expr, then_br]} ->
+        acc = %{acc | operators: ["if" | acc.operators]}
+        acc = walk(cond_expr, acc)
+        walk(then_br, acc)
 
       # Loop (3-tuple)
       {:loop, meta, children} when is_list(meta) ->
@@ -194,9 +199,9 @@ defmodule MetaCredo.Analysis.Complexity.Halstead do
         Enum.reduce(body_list, acc, fn child, a -> walk(child, a) end)
 
       # Early return (3-tuple)
-      {:early_return, _meta, [value]} ->
+      {:early_return, _meta, children} when is_list(children) ->
         acc = %{acc | operators: ["return" | acc.operators]}
-        walk(value, acc)
+        Enum.reduce(children, acc, fn child, a -> walk(child, a) end)
 
       # Block (3-tuple)
       {:block, _meta, stmts} when is_list(stmts) ->
@@ -217,13 +222,18 @@ defmodule MetaCredo.Analysis.Complexity.Halstead do
       # M2.2s: Structural/Organizational Types (3-tuple format)
 
       # Container (3-tuple)
-      {:container, meta, [body]} when is_list(meta) ->
+      {:container, meta, children} when is_list(meta) and is_list(children) ->
         container_type = Keyword.get(meta, :container_type, :class)
         name = Keyword.get(meta, :name, "anonymous")
         acc = %{acc | operators: [to_string(container_type) | acc.operators]}
         acc = %{acc | operands: [name | acc.operands]}
 
-        members = if is_list(body), do: body, else: [body]
+        members =
+          case children do
+            [body] when is_list(body) -> body
+            _ -> children
+          end
+
         Enum.reduce(members, acc, fn member, a -> walk(member, a) end)
 
       # Function definition (3-tuple)
@@ -306,10 +316,10 @@ defmodule MetaCredo.Analysis.Complexity.Halstead do
         end)
 
       # Async operation (3-tuple)
-      {:async_operation, meta, [body]} when is_list(meta) ->
-        async_type = Keyword.get(meta, :async_type, :async)
+      {:async_operation, meta, children} when is_list(meta) and is_list(children) ->
+        async_type = Keyword.get(meta, :op_type) || Keyword.get(meta, :async_type, :async)
         acc = %{acc | operators: [to_string(async_type) | acc.operators]}
-        walk(body, acc)
+        Enum.reduce(children, acc, fn child, a -> walk(child, a) end)
 
       # Literal (3-tuple)
       {:literal, _meta, value} ->
@@ -329,9 +339,17 @@ defmodule MetaCredo.Analysis.Complexity.Halstead do
         acc = %{acc | operators: ["throw" | acc.operators]}
         walk(value, acc)
 
-      {:yield, _meta, [value]} ->
+      {:yield, _meta, values} when is_list(values) ->
         acc = %{acc | operators: ["yield" | acc.operators]}
-        walk(value, acc)
+        Enum.reduce(values, acc, fn value, a -> walk(value, a) end)
+
+      {:spread, _meta, children} when is_list(children) ->
+        acc = %{acc | operators: ["..." | acc.operators]}
+        Enum.reduce(children, acc, fn child, a -> walk(child, a) end)
+
+      {type, _meta, children}
+      when type in [:export, :labeled, :string_interpolation] and is_list(children) ->
+        Enum.reduce(children, acc, fn child, a -> walk(child, a) end)
 
       # Comments & Trivia
       {:comment, _meta, _text} ->

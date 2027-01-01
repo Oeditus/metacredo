@@ -58,7 +58,7 @@ defmodule MetaCredo.Check.Warning.MissingThrottle do
       end)
   end
 
-  defp response_body?(children) do
+  defp response_body?(children) when is_list(children) do
     {_node, found?} =
       AST.prewalk({:block, [], children}, false, fn
         {:function_call, meta, _} = node, found? ->
@@ -72,14 +72,17 @@ defmodule MetaCredo.Check.Warning.MissingThrottle do
     found?
   end
 
+  defp response_body?(_children), do: false
+
   # Each container owns its plug declarations; neither limiter evidence nor
   # request context may leak into a sibling function/module.
-  defp scan({:container, meta, children}, _context, source_file, issues) do
+  defp scan({:container, meta, children}, _context, source_file, issues) when is_list(children) do
     limiter? = Enum.any?(children, &limiter_declaration?/1)
     scan(children, {nil, limiter?, request_module?(meta, children)}, source_file, issues)
   end
 
-  defp scan({:block, _meta, children}, {nil, limited?, request_module?}, source_file, issues) do
+  defp scan({:block, _meta, children}, {nil, limited?, request_module?}, source_file, issues)
+       when is_list(children) do
     limiter? = limited? or Enum.any?(children, &limiter_declaration?/1)
     scan(children, {nil, limiter?, request_module?}, source_file, issues)
   end
@@ -194,7 +197,7 @@ defmodule MetaCredo.Check.Warning.MissingThrottle do
 
   defp route_call?(_meta, _args), do: false
 
-  defp limiter_declaration?({:function_call, meta, args}) do
+  defp limiter_declaration?({:function_call, meta, args}) when is_list(args) do
     CheckUtils.safe_name(meta) == "plug" and Enum.any?(args, &limiter_argument?/1)
   end
 

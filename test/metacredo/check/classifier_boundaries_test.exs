@@ -325,6 +325,11 @@ defmodule MetaCredo.Check.ClassifierBoundariesTest do
 
       assert [] = run_check(MissingThrottle, ast: helper)
     end
+
+    test "handles block and container nodes with nil children without crashing" do
+      assert [] = run_check(MissingThrottle, ast: {:block, [line: 1], nil})
+      assert [] = run_check(MissingThrottle, ast: {:container, [name: "Foo", line: 1], nil})
+    end
   end
 
   test "request work still needs throttling when the operation is asynchronous" do

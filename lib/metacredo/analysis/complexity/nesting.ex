@@ -81,6 +81,12 @@ defmodule MetaCredo.Analysis.Complexity.Nesting do
     {current, max}
   end
 
+  defp walk({:conditional, _meta, [cond_expr, then_br]}, current, max) do
+    {_, max} = walk(cond_expr, current, max)
+    {_, max} = walk(then_br, current + 1, max)
+    {current, max}
+  end
+
   # Loop (3-tuple): increment depth for body
   defp walk({:loop, meta, children}, current, max) when is_list(meta) do
     loop_type = Keyword.get(meta, :loop_type)
@@ -127,6 +133,11 @@ defmodule MetaCredo.Analysis.Complexity.Nesting do
 
     {_, max} =
       Enum.reduce(catches_list, {current, max}, fn
+        {:match_arm, _meta, body_list}, {_c, m} when is_list(body_list) ->
+          Enum.reduce(body_list, {current, m}, fn child, {_cc, mm} ->
+            walk(child, current + 1, mm)
+          end)
+
         {:catch_clause, _, [_type, _var, catch_body]}, {_c, m} ->
           walk(catch_body, current + 1, m)
 
@@ -196,18 +207,25 @@ defmodule MetaCredo.Analysis.Complexity.Nesting do
 
   # M2.2s: Structural/Organizational Types (3-tuple format)
 
-  # Container: walk body at same depth
-  defp walk({:container, _meta, [body]}, current, max) do
+  # Container: walk body/members at same depth
+  defp walk({:container, _meta, [body]}, current, max) when is_list(body) do
     max = Enum.max([current, max])
 
     {_, max} =
-      if is_list(body) do
-        Enum.reduce(body, {current, max}, fn member, {c, m} ->
-          walk(member, c, m)
-        end)
-      else
-        walk(body, current, max)
-      end
+      Enum.reduce(body, {current, max}, fn member, {c, m} ->
+        walk(member, c, m)
+      end)
+
+    {current, max}
+  end
+
+  defp walk({:container, _meta, children}, current, max) when is_list(children) do
+    max = Enum.max([current, max])
+
+    {_, max} =
+      Enum.reduce(children, {current, max}, fn member, {c, m} ->
+        walk(member, c, m)
+      end)
 
     {current, max}
   end
@@ -282,8 +300,15 @@ defmodule MetaCredo.Analysis.Complexity.Nesting do
   end
 
   # Early return (3-tuple)
-  defp walk({:early_return, _meta, [value]}, current, max) do
-    walk(value, current, max)
+  defp walk({:early_return, _meta, children}, current, max) when is_list(children) do
+    max = Enum.max([current, max])
+
+    {_, max} =
+      Enum.reduce(children, {current, max}, fn child, {c, m} ->
+        walk(child, c, m)
+      end)
+
+    {current, max}
   end
 
   # List (3-tuple)
@@ -316,8 +341,25 @@ defmodule MetaCredo.Analysis.Complexity.Nesting do
   end
 
   # Async operation (3-tuple)
-  defp walk({:async_operation, _meta, [body]}, current, max) do
-    walk(body, current, max)
+  defp walk({:async_operation, _meta, children}, current, max) when is_list(children) do
+    {_, max} =
+      Enum.reduce(children, {current, max}, fn child, {c, m} ->
+        walk(child, c, m)
+      end)
+
+    {current, max}
+  end
+
+  # Consolidated MetaAST wrappers (0.49+): export, labeled, spread, yield, string_interpolation
+  defp walk({type, _meta, children}, current, max)
+       when type in [:export, :labeled, :spread, :yield, :string_interpolation] and
+              is_list(children) do
+    {_, max} =
+      Enum.reduce(children, {current, max}, fn child, {c, m} ->
+        walk(child, c, m)
+      end)
+
+    {current, max}
   end
 
   # Language-specific (3-tuple)

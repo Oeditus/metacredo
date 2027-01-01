@@ -73,12 +73,10 @@ defmodule MetaCredo.Check.Observability.MissingTelemetryForExternalHttp do
       telemetry_indicators: params_get(params, :telemetry_indicators)
     }
 
-    {_, issues} =
-      source_file
-      |> SourceFile.ast()
-      |> then(fn ast -> walk(ast, [], source_file, config) end)
-
-    issues
+    source_file
+    |> SourceFile.ast()
+    |> walk([], source_file, config)
+    |> Enum.reverse()
   end
 
   # A manual walk, because `AST.prewalk/3` cannot prune subtrees and an HTTP
@@ -89,7 +87,7 @@ defmodule MetaCredo.Check.Observability.MissingTelemetryForExternalHttp do
 
     cond do
       telemetry_call?(name, config.telemetry_indicators) ->
-        {issues, nil}
+        issues
 
       http_call?(name, config.client_modules, config.methods) ->
         issue =
@@ -99,27 +97,26 @@ defmodule MetaCredo.Check.Observability.MissingTelemetryForExternalHttp do
             line_no: CheckUtils.line_of(meta)
           )
 
-        {[issue | issues], walk_all(args, source_file, config)}
+        walk_list(args, [issue | issues], source_file, config)
 
       true ->
-        {issues, walk_all(args, source_file, config)}
+        walk_list(args, issues, source_file, config)
     end
   end
 
   defp walk({_type, _meta, children}, issues, source_file, config) when is_list(children),
-    do: {issues, walk_all(children, source_file, config)}
+    do: walk_list(children, issues, source_file, config)
 
   defp walk(list, issues, source_file, config) when is_list(list),
-    do: {issues, walk_all(list, source_file, config)}
+    do: walk_list(list, issues, source_file, config)
 
-  defp walk(_node, issues, _source_file, _config), do: {issues, nil}
+  defp walk(_node, issues, _source_file, _config), do: issues
 
-  defp walk_all(nodes, source_file, config) do
-    Enum.reduce(nodes, [], fn node, acc ->
-      {issues, _} = walk(node, [], source_file, config)
-      issues ++ acc
-    end)
+  defp walk_list(nodes, issues, source_file, config) when is_list(nodes) do
+    Enum.reduce(nodes, issues, &walk(&1, &2, source_file, config))
   end
+
+  defp walk_list(_other, issues, _source_file, _config), do: issues
 
   # A call qualifies as an HTTP call only when:
   #   1. It is module-qualified (contains a dot) — local helpers are never HTTP clients

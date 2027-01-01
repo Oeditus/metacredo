@@ -105,9 +105,9 @@ defmodule MetaCredo.Analysis.Complexity.LoC do
     Enum.reduce(args, count, fn arg, c -> walk_expr(arg, c) end)
   end
 
-  defp walk({:early_return, _meta, [value]}, count) do
+  defp walk({:early_return, _meta, children}, count) when is_list(children) do
     count = count + 1
-    walk_expr(value, count)
+    Enum.reduce(children, count, fn child, c -> walk_expr(child, c) end)
   end
 
   defp walk({:conditional, _meta, [cond_expr, then_br, else_br]}, count) do
@@ -115,6 +115,12 @@ defmodule MetaCredo.Analysis.Complexity.LoC do
     count = walk_expr(cond_expr, count)
     count = walk(then_br, count)
     walk(else_br, count)
+  end
+
+  defp walk({:conditional, _meta, [cond_expr, then_br]}, count) do
+    count = count + 1
+    count = walk_expr(cond_expr, count)
+    walk(then_br, count)
   end
 
   defp walk({:loop, meta, children}, count) when is_list(meta) and is_list(children) do
@@ -170,14 +176,14 @@ defmodule MetaCredo.Analysis.Complexity.LoC do
   # M2.2s: Structural/Organizational Types (3-tuple format)
 
   # Container (3-tuple)
-  defp walk({:container, meta, [body]}, count) when is_list(meta) do
+  defp walk({:container, meta, [body]}, count) when is_list(meta) and is_list(body) do
     count = count + 1
+    Enum.reduce(body, count, fn member, c -> walk(member, c) end)
+  end
 
-    if is_list(body) do
-      Enum.reduce(body, count, fn member, c -> walk(member, c) end)
-    else
-      walk(body, count)
-    end
+  defp walk({:container, meta, children}, count) when is_list(meta) and is_list(children) do
+    count = count + 1
+    Enum.reduce(children, count, fn member, c -> walk(member, c) end)
   end
 
   # Function definition (3-tuple)
@@ -229,9 +235,9 @@ defmodule MetaCredo.Analysis.Complexity.LoC do
     Enum.reduce(children, count, fn child, c -> walk_expr(child, c) end)
   end
 
-  defp walk({:async_operation, _meta, [body]}, count) do
+  defp walk({:async_operation, _meta, children}, count) when is_list(children) do
     count = count + 1
-    walk(body, count)
+    Enum.reduce(children, count, fn child, c -> walk(child, c) end)
   end
 
   # Language-specific (3-tuple)
@@ -249,9 +255,14 @@ defmodule MetaCredo.Analysis.Complexity.LoC do
     walk_expr(value, count)
   end
 
-  defp walk({:yield, _meta, [value]}, count) do
+  defp walk({:yield, _meta, values}, count) when is_list(values) do
     count = count + 1
-    walk_expr(value, count)
+    Enum.reduce(values, count, fn value, c -> walk_expr(value, c) end)
+  end
+
+  defp walk({type, _meta, children}, count)
+       when type in [:export, :labeled, :spread, :string_interpolation] and is_list(children) do
+    Enum.reduce(children, count, fn child, c -> walk(child, c) end)
   end
 
   defp walk({:comment, _meta, _text}, count), do: count

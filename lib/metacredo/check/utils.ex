@@ -342,12 +342,38 @@ defmodule MetaCredo.Check.Utils do
   def go_package?(_), do: false
 
   @doc """
+  Returns true when a `:container` node is a Dart file-level `CompilationUnit`.
+
+  The Dart adapter wraps every file in a `:container` of type `:module` with an
+  empty name (`name: ""`) unless the file declares a library name. Like a Go
+  `package` clause or Rust `mod` declaration, this root container is a file
+  wrapper rather than a named module definition.
+
+  ## Examples
+
+      iex> CheckUtils.dart_compilation_unit?(container_type: :module, name: "", language: :dart)
+      true
+
+      iex> CheckUtils.dart_compilation_unit?(container_type: :class, name: "Widget", language: :dart)
+      false
+  """
+  @spec dart_compilation_unit?(keyword()) :: boolean()
+  def dart_compilation_unit?(meta) when is_list(meta) do
+    Keyword.get(meta, :language) == :dart and
+      Keyword.get(meta, :container_type) == :module and
+      Keyword.get(meta, :name) in [nil, ""]
+  end
+
+  def dart_compilation_unit?(_), do: false
+
+  @doc """
   Returns true when a `:container` node carries no name to check.
 
-  Covers both `rust_mod?/1` (a Rust `mod x;` declaration) and
-  `go_package?/1` (a Go file's `package` clause): in both cases the adapter's
-  `:module` container is a structural artifact rather than a module definition
-  that naming or documentation rules can sensibly apply to.
+  Covers `rust_mod?/1` (a Rust `mod x;` declaration), `go_package?/1` (a Go
+  file's `package` clause), and `dart_compilation_unit?/1` (a Dart file's
+  root compilation unit): in all three cases the adapter's `:module` container
+  is a structural artifact rather than a module definition that naming or
+  documentation rules can sensibly apply to.
 
   ## Examples
 
@@ -357,11 +383,16 @@ defmodule MetaCredo.Check.Utils do
       iex> CheckUtils.nameless_container?(rust_kind: "Module", language: :rust)
       true
 
+      iex> CheckUtils.nameless_container?(container_type: :module, name: "", language: :dart)
+      true
+
       iex> CheckUtils.nameless_container?(container_type: :module, name: "MyApp.User")
       false
   """
   @spec nameless_container?(keyword()) :: boolean()
-  def nameless_container?(meta) when is_list(meta), do: rust_mod?(meta) or go_package?(meta)
+  def nameless_container?(meta) when is_list(meta),
+    do: rust_mod?(meta) or go_package?(meta) or dart_compilation_unit?(meta)
+
   def nameless_container?(_), do: false
 
   @doc """
@@ -370,12 +401,12 @@ defmodule MetaCredo.Check.Utils do
   MetaCredo's naming checks (`Readability.FunctionNames`,
   `Readability.VariableNames`) originally hardcoded Elixir's `snake_case` and
   ran it on every language. That is wrong for the C-family adapters: `camelCase`
-  is the convention in JavaScript, TypeScript and Go, so `processUserData` was
-  reported as "not in snake_case" in every JS/TS/Go file -- a false positive on
+  is the convention in JavaScript, TypeScript, Go, Java, and Dart, so
+  `processUserData` was reported as "not in snake_case" -- a false positive on
   *correctly written* code.
 
   Languages not listed here keep `:snake_case`, which is the convention for
-  Elixir, Erlang, Python, Ruby and Rust.
+  Elixir, Erlang, Python, Ruby, Rust, and C++.
 
   ## Examples
 
@@ -385,6 +416,12 @@ defmodule MetaCredo.Check.Utils do
       iex> CheckUtils.naming_convention(:go)
       :camel_case
 
+      iex> CheckUtils.naming_convention(:dart)
+      :camel_case
+
+      iex> CheckUtils.naming_convention(:java)
+      :camel_case
+
       iex> CheckUtils.naming_convention(:elixir)
       :snake_case
 
@@ -392,7 +429,7 @@ defmodule MetaCredo.Check.Utils do
       :snake_case
   """
   @spec naming_convention(atom()) :: :camel_case | :snake_case
-  def naming_convention(language) when language in [:javascript, :typescript, :go],
+  def naming_convention(language) when language in [:javascript, :typescript, :go, :java, :dart],
     do: :camel_case
 
   def naming_convention(_language), do: :snake_case
@@ -530,11 +567,43 @@ defmodule MetaCredo.Check.Utils do
       []
   """
   @spec call_arguments(keyword(), [Metastatic.AST.meta_ast()]) :: [Metastatic.AST.meta_ast()]
-  def call_arguments(meta, [callee | rest]) when is_list(meta) do
-    if callee_node?(meta, callee), do: rest, else: [callee | rest]
+  def call_arguments(meta, [callee | rest] = args) when is_list(meta) do
+    cond do
+      # Metastatic >= 0.45 stores the JS/TS callee in `meta[:callee]` and puts
+      # only actual arguments in `children`, so we must never drop the first
+      # child (which may itself be a `member_access` like `profile.password`).
+      Keyword.has_key?(meta, :callee) -> args
+      callee_node?(meta, callee) -> rest
+      true -> args
+    end
   end
 
   def call_arguments(_meta, args), do: args
+
+  @position_keys [
+    :line,
+    :col,
+    :column,
+    :file,
+    :end_line,
+    :end_col,
+    :end_column,
+    :start_line,
+    :start_col,
+    :start_column
+  ]
+
+  @doc """
+  Recursively strips source-position metadata from a MetaAST subtree so two
+  expressions can be compared for structural identity regardless of where they
+  appear in the file.
+  """
+  @spec strip_position(term()) :: term()
+  def strip_position({type, meta, children}) when is_list(meta),
+    do: {type, Keyword.drop(meta, @position_keys), strip_position(children)}
+
+  def strip_position(list) when is_list(list), do: Enum.map(list, &strip_position/1)
+  def strip_position(other), do: other
 
   @doc """
   Returns true when `node` is the callee child of the call described by `meta`.

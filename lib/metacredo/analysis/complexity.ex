@@ -131,9 +131,17 @@ defmodule MetaCredo.Analysis.Complexity do
     Map.get(metadata, :body, {:block, [], []})
   end
 
-  defp extract_analyzable_ast({:container, meta, [body]}, _doc_metadata)
-       when is_list(meta) do
-    if is_list(body), do: {:block, [], body}, else: body
+  defp extract_analyzable_ast({:container, meta, children}, _doc_metadata)
+       when is_list(meta) and is_list(children) do
+    case children do
+      [body] when is_list(body) -> {:block, [], body}
+      [body] -> body
+      _ -> {:block, [], children}
+    end
+  end
+
+  defp extract_analyzable_ast({:export, meta, [inner]}, doc_metadata) when is_list(meta) do
+    extract_analyzable_ast(inner, doc_metadata)
   end
 
   defp extract_analyzable_ast({:function_def, meta, [body]}, _doc_metadata)
@@ -166,6 +174,11 @@ defmodule MetaCredo.Analysis.Complexity do
     collect_function_defs_recursive(members)
   end
 
+  defp extract_per_function_metrics({:export, meta, children}, _doc_metadata)
+       when is_list(meta) and is_list(children) do
+    collect_function_defs_recursive(children)
+  end
+
   defp extract_per_function_metrics(_ast, _metadata), do: []
 
   defp collect_function_defs_recursive(members) when is_list(members) do
@@ -184,6 +197,9 @@ defmodule MetaCredo.Analysis.Complexity do
           end
 
         collect_function_defs_recursive(inner)
+
+      {:export, _meta, children} when is_list(children) ->
+        collect_function_defs_recursive(children)
 
       {:block, _, statements} when is_list(statements) ->
         collect_function_defs_recursive(statements)
